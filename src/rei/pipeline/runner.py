@@ -4,11 +4,12 @@ from pathlib import Path
 from rei.audio.framing import AudioFrame, frame_audio
 from rei.audio.preprocessing import preprocess_audio
 from rei.engines.energy import EnergyVAD
+from rei.postprocessing.segments import SpeechSegment, extract_segments
 
 
 @dataclass
 class VADResult:
-    # Complete frame-level detection results.
+    # Complete frame-level and segment-level detection results.
 
     source_path: Path
     sample_rate: int
@@ -16,6 +17,7 @@ class VADResult:
     frames: list[AudioFrame]
     scores_db: list[float]
     predictions: list[bool]
+    speech_segments: list[SpeechSegment]
 
     @property
     def speech_frame_count(self) -> int:
@@ -32,6 +34,10 @@ class VADResult:
 
         return self.speech_frame_count / len(self.predictions)
 
+    @property
+    def total_speech_duration(self) -> float:
+        return sum(segment.duration for segment in self.speech_segments)
+
 
 def run_energy_vad(
     file_path: str | Path,
@@ -39,6 +45,7 @@ def run_energy_vad(
     frame_ms: int = 20,
     overlap_ms: int = 0,
     target_rate: int = 16000,
+    min_segment_duration: float = 0.0,
 ) -> VADResult:
     # Load and prepare the input audio.
     audio = preprocess_audio(
@@ -60,6 +67,13 @@ def run_energy_vad(
     scores = detector.score(frames)
     predictions = detector.predict(frames)
 
+    # Convert frame predictions into timestamped speech segments.
+    segments = extract_segments(
+        frames,
+        predictions,
+        min_duration=min_segment_duration,
+    )
+
     return VADResult(
         source_path=audio.source_path,
         sample_rate=audio.sample_rate,
@@ -67,4 +81,5 @@ def run_energy_vad(
         frames=frames,
         scores_db=scores,
         predictions=predictions,
+        speech_segments=segments,
     )

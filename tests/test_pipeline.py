@@ -111,3 +111,42 @@ def test_pipeline_handles_audio_shorter_than_one_frame(tmp_path):
     assert result.total_frames == 0
     assert result.speech_frame_count == 0
     assert result.speech_ratio == 0.0
+
+
+
+def test_pipeline_returns_speech_segments(tmp_path):
+    sample_rate = 16000
+
+    silence = np.zeros(sample_rate // 2, dtype=np.float32)
+
+    time = np.arange(sample_rate // 2) / sample_rate
+    speech = (
+        0.5 * np.sin(2 * np.pi * 440 * time)
+    ).astype(np.float32)
+
+    samples = np.concatenate([silence, speech])
+    audio_path = create_test_audio(tmp_path, samples)
+
+    result = run_energy_vad(audio_path)
+
+    assert len(result.speech_segments) == 1
+    assert result.speech_segments[0].start_time == pytest.approx(0.5)
+    assert result.speech_segments[0].end_time == pytest.approx(1.0)
+
+
+def test_pipeline_calculates_total_speech_duration(tmp_path):
+    sample_rate = 16000
+
+    silence = np.zeros(sample_rate // 2, dtype=np.float32)
+
+    time = np.arange(sample_rate // 2) / sample_rate
+    speech = (
+        0.5 * np.sin(2 * np.pi * 440 * time)
+    ).astype(np.float32)
+
+    samples = np.concatenate([silence, speech])
+    audio_path = create_test_audio(tmp_path, samples)
+
+    result = run_energy_vad(audio_path)
+
+    assert result.total_speech_duration == pytest.approx(0.5)

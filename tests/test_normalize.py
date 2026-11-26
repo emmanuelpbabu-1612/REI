@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from rei.audio.normalize import to_mono, normalize_audio
+from rei.audio.normalize import normalize_audio, to_mono
 
 
 def test_mono_audio_remains_unchanged():
