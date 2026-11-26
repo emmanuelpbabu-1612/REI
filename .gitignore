@@ -1,0 +1,32 @@
+# Virtual environments
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Audio datasets
+data/raw/*
+data/processed/*
+data/audio/*
+data/labels/*
+
+# Generated outputs
+outputs/segments/*
+outputs/figures/*
+outputs/reports/*
+outputs/benchmarks/*
+
+# Keep directory structure
+!.gitkeep
