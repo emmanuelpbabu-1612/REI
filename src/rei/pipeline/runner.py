@@ -4,7 +4,9 @@ from pathlib import Path
 from rei.audio.framing import AudioFrame, frame_audio
 from rei.audio.preprocessing import preprocess_audio
 from rei.engines.energy import EnergyVAD
+from rei.postprocessing.hangover import apply_hangover
 from rei.postprocessing.segments import SpeechSegment, extract_segments
+from rei.postprocessing.smoothing import smooth_predictions
 
 
 @dataclass
@@ -46,6 +48,8 @@ def run_energy_vad(
     overlap_ms: int = 0,
     target_rate: int = 16000,
     min_segment_duration: float = 0.0,
+    smoothing_window: int = 1,
+    hangover_frames: int = 0,
 ) -> VADResult:
     # Load and prepare the input audio.
     audio = preprocess_audio(
@@ -67,7 +71,19 @@ def run_energy_vad(
     scores = detector.score(frames)
     predictions = detector.predict(frames)
 
-    # Convert frame predictions into timestamped speech segments.
+    # Stabilize frame predictions.
+    predictions = smooth_predictions(
+        predictions,
+        window_size=smoothing_window,
+    )
+
+    # Extend speech across short gaps.
+    predictions = apply_hangover(
+        predictions,
+        hangover_frames=hangover_frames,
+    )
+
+    # Convert processed predictions into timestamped segments.
     segments = extract_segments(
         frames,
         predictions,
