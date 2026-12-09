@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from rei.pipeline.runner import run_energy_vad
+from rei.pipeline.runner import run_vad
 
 
 def build_parser():
@@ -14,10 +14,23 @@ def build_parser():
 
     parser.add_argument("audio", type=Path, help="Input WAV audio file")
     parser.add_argument(
+        "--engine",
+        choices=["energy", "webrtc"],
+        default="energy",
+        help="VAD engine to use (default: energy)",
+    )
+    parser.add_argument(
         "--threshold-db",
         type=float,
         default=-40.0,
         help="Energy threshold in dBFS (default: -40)",
+    )
+    parser.add_argument(
+        "--aggressiveness",
+        type=int,
+        choices=[0, 1, 2, 3],
+        default=2,
+        help="WebRTC aggressiveness mode (default: 2)",
     )
     parser.add_argument(
         "--frame-ms",
@@ -49,6 +62,7 @@ def build_parser():
 def result_to_dict(result):
     return {
         "source_path": str(result.source_path),
+        "engine": result.engine,
         "sample_rate": result.sample_rate,
         "frame_ms": result.frame_ms,
         "total_frames": result.total_frames,
@@ -72,6 +86,7 @@ def format_result(result):
         "REI - Voice Activity Detection",
         "=" * 36,
         f"Audio file: {result.source_path}",
+        f"Engine: {result.engine}",
         f"Sample rate: {result.sample_rate} Hz",
         f"Frame duration: {result.frame_ms} ms",
         f"Frames processed: {result.total_frames}",
@@ -108,9 +123,11 @@ def main(argv=None):
         parser.error("--min-segment-duration cannot be negative")
 
     try:
-        result = run_energy_vad(
+        result = run_vad(
             file_path=args.audio,
+            engine=args.engine,
             threshold_db=args.threshold_db,
+            aggressiveness=args.aggressiveness,
             frame_ms=args.frame_ms,
             min_segment_duration=args.min_segment_duration,
         )

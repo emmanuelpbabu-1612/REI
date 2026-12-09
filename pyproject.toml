@@ -9,12 +9,7 @@ dependencies = [
     "numpy>=2.0",
     "scipy>=1.14",
     "soundfile>=0.13",
-]
-
-[project.optional-dependencies]
-dev = [
-    "pytest>=8.0",
-    "ruff>=0.9",
+    "webrtcvad-wheels>=2.0.14.post1",
 ]
 
 [build-system]
@@ -32,3 +27,9 @@ addopts = "-ra"
 [tool.ruff]
 line-length = 88
 target-version = "py311"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

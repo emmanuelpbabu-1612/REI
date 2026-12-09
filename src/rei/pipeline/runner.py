@@ -4,6 +4,7 @@ from pathlib import Path
 from rei.audio.framing import AudioFrame, frame_audio
 from rei.audio.preprocessing import preprocess_audio
 from rei.engines.energy import EnergyVAD
+from rei.engines.webrtc import WebRTCVAD
 from rei.postprocessing.hangover import apply_hangover
 from rei.postprocessing.segments import SpeechSegment, extract_segments
 from rei.postprocessing.smoothing import smooth_predictions
@@ -20,6 +21,7 @@ class VADResult:
     scores_db: list[float]
     predictions: list[bool]
     speech_segments: list[SpeechSegment]
+    engine: str = "energy"
 
     @property
     def speech_frame_count(self) -> int:
@@ -41,9 +43,11 @@ class VADResult:
         return sum(segment.duration for segment in self.speech_segments)
 
 
-def run_energy_vad(
+def run_vad(
     file_path: str | Path,
+    engine: str = "energy",
     threshold_db: float = -40.0,
+    aggressiveness: int = 2,
     frame_ms: int = 20,
     overlap_ms: int = 0,
     target_rate: int = 16000,
@@ -52,6 +56,12 @@ def run_energy_vad(
     hangover_frames: int = 0,
 ) -> VADResult:
     # Load and prepare the input audio.
+    if engine not in ("energy", "webrtc"):
+        raise ValueError("Engine must be energy or webrtc.")
+
+    if min_segment_duration < 0:
+        raise ValueError("Minimum segment duration cannot be negative.")
+
     audio = preprocess_audio(
         file_path,
         target_rate=target_rate,
@@ -65,11 +75,19 @@ def run_energy_vad(
         overlap_ms=overlap_ms,
     )
 
-    # Run the energy-based detector.
-    detector = EnergyVAD(threshold_db=threshold_db)
-
-    scores = detector.score(frames)
-    predictions = detector.predict(frames)
+    # Run the selected detector.
+    if engine == "energy":
+        detector = EnergyVAD(threshold_db=threshold_db)
+        scores = detector.score(frames)
+        predictions = detector.predict(frames)
+    else:
+        detector = WebRTCVAD(
+            aggressiveness=aggressiveness,
+            sample_rate=audio.sample_rate,
+            frame_ms=frame_ms,
+        )
+        scores = []
+        predictions = detector.predict(frames)
 
     # Stabilize frame predictions.
     predictions = smooth_predictions(
@@ -98,4 +116,29 @@ def run_energy_vad(
         scores_db=scores,
         predictions=predictions,
         speech_segments=segments,
+        engine=engine,
+    )
+
+
+def run_energy_vad(
+    file_path: str | Path,
+    threshold_db: float = -40.0,
+    frame_ms: int = 20,
+    overlap_ms: int = 0,
+    target_rate: int = 16000,
+    min_segment_duration: float = 0.0,
+    smoothing_window: int = 1,
+    hangover_frames: int = 0,
+) -> VADResult:
+    # Backward-compatible Energy VAD entry point.
+    return run_vad(
+        file_path=file_path,
+        engine="energy",
+        threshold_db=threshold_db,
+        frame_ms=frame_ms,
+        overlap_ms=overlap_ms,
+        target_rate=target_rate,
+        min_segment_duration=min_segment_duration,
+        smoothing_window=smoothing_window,
+        hangover_frames=hangover_frames,
     )

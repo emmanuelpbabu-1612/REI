@@ -99,3 +99,47 @@ def test_cli_rejects_negative_minimum_duration(tmp_path):
         assert error.code == 2
     else:
         raise AssertionError("Expected argparse to reject negative duration")
+
+
+def test_cli_selects_webrtc_engine(tmp_path, capsys):
+    audio_path = create_audio(tmp_path)
+
+    exit_code = main([
+        str(audio_path),
+        "--engine",
+        "webrtc",
+    ])
+
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert "Engine: webrtc" in captured.out
+
+
+def test_cli_webrtc_json_output(tmp_path, capsys):
+    audio_path = create_audio(tmp_path)
+
+    exit_code = main([
+        str(audio_path),
+        "--engine",
+        "webrtc",
+        "--json",
+    ])
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+
+    assert exit_code == 0
+    assert result["engine"] == "webrtc"
+    assert result["total_frames"] == 50
+
+
+def test_cli_rejects_invalid_engine(tmp_path):
+    audio_path = create_audio(tmp_path)
+
+    try:
+        main([str(audio_path), "--engine", "invalid"])
+    except SystemExit as error:
+        assert error.code == 2
+    else:
+        raise AssertionError("Expected argparse to reject invalid engine")
