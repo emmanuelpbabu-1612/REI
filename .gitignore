@@ -30,3 +30,6 @@ outputs/benchmarks/*
 
 # Keep directory structure
 !.gitkeep
+
+# Dataset metadata
+data/metadata/*
