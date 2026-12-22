@@ -33,3 +33,6 @@ outputs/benchmarks/*
 
 # Dataset metadata
 data/metadata/*
+
+# Local working artifacts (baselines, ledgers, benchmarks)
+data/local/

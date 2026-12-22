@@ -23,6 +23,10 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra"
+markers = [
+    "realdata: tests that require local real dataset files (skipped when absent)",
+    "slow: slow integration or benchmark tests",
+]
 
 [tool.ruff]
 line-length = 88

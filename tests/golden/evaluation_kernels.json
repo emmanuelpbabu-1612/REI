@@ -1,0 +1,396 @@
+{
+  "schema_version": "rei.golden_kernels/1",
+  "seed": 20261222,
+  "align_frames": [
+    {
+      "name": "adjacent_exact_boundary",
+      "starts": [
+        0.0,
+        0.05,
+        0.1
+      ],
+      "ends": [
+        0.05,
+        0.1,
+        0.15
+      ],
+      "label_idx": [
+        0,
+        1,
+        2
+      ],
+      "n_frames": 8,
+      "hop_s": 0.02,
+      "frame_s": 0.02,
+      "duration_s": 0.155,
+      "mode": "actual",
+      "expected": [
+        0,
+        0,
+        1,
+        1,
+        1,
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "name": "gaps_and_partial_final_actual",
+      "starts": [
+        0.02,
+        0.08
+      ],
+      "ends": [
+        0.06,
+        0.1
+      ],
+      "label_idx": [
+        1,
+        0
+      ],
+      "n_frames": 6,
+      "hop_s": 0.02,
+      "frame_s": 0.02,
+      "duration_s": 0.105,
+      "mode": "actual",
+      "expected": [
+        -1,
+        1,
+        1,
+        -1,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "gaps_and_partial_final_nominal",
+      "starts": [
+        0.02,
+        0.08
+      ],
+      "ends": [
+        0.06,
+        0.1
+      ],
+      "label_idx": [
+        1,
+        0
+      ],
+      "n_frames": 6,
+      "hop_s": 0.02,
+      "frame_s": 0.02,
+      "duration_s": 0.105,
+      "mode": "nominal",
+      "expected": [
+        -1,
+        1,
+        1,
+        -1,
+        0,
+        -1
+      ]
+    }
+  ],
+  "confusion_counts": [
+    {
+      "name": "empty",
+      "truth": [],
+      "predictions": [],
+      "expected": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 0
+      }
+    },
+    {
+      "name": "mixed",
+      "truth": [
+        true,
+        true,
+        false,
+        false,
+        true
+      ],
+      "predictions": [
+        true,
+        false,
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 1,
+        "tn": 1
+      }
+    },
+    {
+      "name": "seeded_random_32",
+      "truth": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "predictions": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true
+      ],
+      "expected": {
+        "tp": 6,
+        "fp": 7,
+        "fn": 11,
+        "tn": 8
+      }
+    }
+  ],
+  "collar_mask": [
+    {
+      "name": "collar_0.0",
+      "midpoints": [
+        0.01,
+        0.03,
+        0.05,
+        0.07,
+        0.09,
+        0.11,
+        0.13,
+        0.15,
+        0.17,
+        0.19,
+        0.21,
+        0.23
+      ],
+      "transitions": [
+        0.08,
+        0.16
+      ],
+      "collar_s": 0.0,
+      "expected": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "collar_0.02",
+      "midpoints": [
+        0.01,
+        0.03,
+        0.05,
+        0.07,
+        0.09,
+        0.11,
+        0.13,
+        0.15,
+        0.17,
+        0.19,
+        0.21,
+        0.23
+      ],
+      "transitions": [
+        0.08,
+        0.16
+      ],
+      "collar_s": 0.02,
+      "expected": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "collar_0.05",
+      "midpoints": [
+        0.01,
+        0.03,
+        0.05,
+        0.07,
+        0.09,
+        0.11,
+        0.13,
+        0.15,
+        0.17,
+        0.19,
+        0.21,
+        0.23
+      ],
+      "transitions": [
+        0.08,
+        0.16
+      ],
+      "collar_s": 0.05,
+      "expected": [
+        false,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false
+      ]
+    }
+  ],
+  "extract_segments_from_mask": {
+    "mask": [
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true
+    ],
+    "hop_s": 0.02,
+    "frame_s": 0.02,
+    "duration_s": 0.155,
+    "expected_starts": [
+      0.02,
+      0.08,
+      0.12
+    ],
+    "expected_ends": [
+      0.06,
+      0.1,
+      0.155
+    ]
+  },
+  "error_position_counts": {
+    "midpoints": [
+      0.01,
+      0.03,
+      0.05,
+      0.07,
+      0.09,
+      0.11,
+      0.13,
+      0.15
+    ],
+    "truth": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ],
+    "predictions": [
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "transitions": [
+      0.04,
+      0.1
+    ],
+    "expected": {
+      "fp": {
+        "le_0.1s": 3,
+        "0.1_to_0.5s": 0,
+        "0.5_to_2.0s": 0,
+        "gt_2.0s": 0
+      },
+      "fn": {
+        "le_0.1s": 1,
+        "0.1_to_0.5s": 0,
+        "gt_0.5s": 0
+      },
+      "fp_no_transition": 0,
+      "fn_no_transition": 0,
+      "fp_total": 3,
+      "fn_total": 1
+    }
+  }
+}

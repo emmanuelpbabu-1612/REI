@@ -1,61 +1,174 @@
+"""Evaluate REI VAD engines and manage AVA-Speech validation/manifests.
+
+Exit codes:
+  0  Success
+  1  Runtime failure or strict-mode abort
+  2  Usage error
+  3  Dataset validation failed (unexpected issue or missing known issue)
+  4  Held-out protection violation
+  5  Manifest drift detected
+"""
+
+from __future__ import annotations
+
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from rei.pipeline.runner import run_vad
+from rei.evaluation.datasets.ava_manifest import (
+    DEFAULT_FILE_NAMES_TXT,
+    DEFAULT_LABELS_CSV,
+    DEFAULT_MANIFEST_PATH,
+    DEFAULT_SUBSET_CONFIG_PATH,
+    build_ava_manifest,
+    diff_manifest,
+    load_subset_config,
+    render_manifest_json,
+    write_manifest,
+)
+from rei.evaluation.datasets.ava_speech import check_known_issues, parse_ava_speech
+from rei.evaluation.datasets.fsdd import FSDDAdapter
+from rei.evaluation.diagnostics import EvaluationError
+from rei.evaluation.evaluator import EngineSpec, Evaluator
+from rei.evaluation.guard import HeldOutAccessError
+from rei.evaluation.metrics import add_counts, calculate_metrics
+from rei.evaluation.reporting import (
+    ReportExistsError,
+    build_report,
+    format_terminal_report,
+    write_csv,
+    write_report_atomic,
+)
+
+# Re-exported for backward compatibility with existing scripts and tests.
+__all__ = ["add_counts", "calculate_metrics", "main"]
+
+EXIT_OK = 0
+EXIT_RUNTIME = 1
+EXIT_USAGE = 2
+EXIT_VALIDATION = 3
+EXIT_HELDOUT = 4
+EXIT_MANIFEST_DRIFT = 5
 
 
-def calculate_metrics(truth, predictions):
-    if len(truth) != len(predictions):
-        raise ValueError("Ground truth and prediction lengths do not match.")
-
-    tp = sum(t and p for t, p in zip(truth, predictions))
-    fp = sum(not t and p for t, p in zip(truth, predictions))
-    fn = sum(t and not p for t, p in zip(truth, predictions))
-    tn = sum(not t and not p for t, p in zip(truth, predictions))
-
-    precision = tp / (tp + fp) if tp + fp else 0.0
-    recall = tp / (tp + fn) if tp + fn else 0.0
-    f1 = (
-        2 * precision * recall / (precision + recall)
-        if precision + recall
-        else 0.0
-    )
-    fpr = fp / (fp + tn) if fp + tn else 0.0
-    accuracy = (tp + tn) / len(truth) if truth else 0.0
-
+def _legacy_metrics_dict(m: dict) -> dict:
+    """Map canonical ``Metrics.to_dict()`` onto the legacy script JSON shape."""
     return {
-        "tp": tp,
-        "fp": fp,
-        "fn": fn,
-        "tn": tn,
-        "precision": precision,
-        "recall": recall,
-        "f1": f1,
-        "false_positive_rate": fpr,
-        "accuracy": accuracy,
+        "tp": m["tp"],
+        "fp": m["fp"],
+        "fn": m["fn"],
+        "tn": m["tn"],
+        "precision": 0.0 if m["precision"] is None else m["precision"],
+        "recall": 0.0 if m["recall"] is None else m["recall"],
+        "f1": 0.0 if m["f1"] is None else m["f1"],
+        "false_positive_rate": 0.0 if m["fpr"] is None else m["fpr"],
+        "accuracy": 0.0 if m["accuracy"] is None else m["accuracy"],
     }
 
 
-def add_counts(total, metrics):
-    for key in ("tp", "fp", "fn", "tn"):
-        total[key] += metrics[key]
+def _handle_validate_ava(args: argparse.Namespace) -> int:
+    result = parse_ava_speech(args.ava_labels_csv, args.ava_file_names)
+    tripwire = check_known_issues(result.issues)
+    print(f"AVA-Speech validation: {args.ava_labels_csv}")
+    print(
+        f"Videos: {len(result.videos)} | File names: {len(result.file_names)} | "
+        f"Rows: {result.total_rows} (valid={result.valid_rows}, "
+        f"invalid={result.invalid_rows}, blank={result.blank_lines})"
+    )
+    print(
+        f"Known issues matched: {len(tripwire.matched)} | "
+        f"Unexpected: {len(tripwire.unexpected)} | "
+        f"Missing known: {len(tripwire.missing)}"
+    )
+    for issue in tripwire.matched:
+        print(f"  [KNOWN] {issue.code} line={issue.line_no} vid={issue.video_id}: {issue.message}")
+    for issue in tripwire.unexpected:
+        print(
+            f"  [UNEXPECTED] {issue.code} line={issue.line_no} "
+            f"vid={issue.video_id}: {issue.message}"
+        )
+    for missing in tripwire.missing:
+        print(
+            f"  [MISSING KNOWN] {missing.code} line={missing.line_no} vid={missing.video_id}"
+        )
+    if not tripwire.passed:
+        print("VALIDATION FAILED", file=sys.stderr)
+        return EXIT_VALIDATION
+    print("VALIDATION PASSED (tripwire matched exact known issues)")
+    return EXIT_OK
 
 
-def main():
+def _handle_generate_manifest_ava(args: argparse.Namespace) -> int:
+    out_path = args.out or DEFAULT_MANIFEST_PATH
+    result = parse_ava_speech(args.ava_labels_csv, args.ava_file_names)
+    subset_cfg = load_subset_config(args.ava_subset_config)
+    manifest = build_ava_manifest(
+        result,
+        subset_cfg,
+        labels_csv_path=str(args.ava_labels_csv),
+        file_names_txt_path=str(args.ava_file_names),
+    )
+    try:
+        write_manifest(out_path, manifest, overwrite=args.overwrite)
+    except FileExistsError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_RUNTIME
+    print(f"Wrote AVA manifest to {out_path}")
+    return EXIT_OK
+
+
+def _handle_check_manifest_ava(args: argparse.Namespace) -> int:
+    target = args.out or DEFAULT_MANIFEST_PATH
+    if not target.exists():
+        print(f"Manifest not found at {target}", file=sys.stderr)
+        return EXIT_MANIFEST_DRIFT
+    result = parse_ava_speech(args.ava_labels_csv, args.ava_file_names)
+    subset_cfg = load_subset_config(args.ava_subset_config)
+    manifest = build_ava_manifest(
+        result,
+        subset_cfg,
+        labels_csv_path=str(args.ava_labels_csv),
+        file_names_txt_path=str(args.ava_file_names),
+    )
+    expected_text = render_manifest_json(manifest)
+    actual_text = target.read_text(encoding="utf-8")
+    diffs = diff_manifest(expected_text, actual_text)
+    if diffs:
+        print(f"MANIFEST DRIFT detected in {target}:", file=sys.stderr)
+        for line in diffs[:20]:
+            print(f"  - {line}", file=sys.stderr)
+        if len(diffs) > 20:
+            print(f"  ... ({len(diffs) - 20} more difference(s))", file=sys.stderr)
+        return EXIT_MANIFEST_DRIFT
+    print(f"Manifest OK: {target} matches regenerated output byte-for-byte.")
+    return EXIT_OK
+
+
+def _handle_list_splits_ava(args: argparse.Namespace) -> int:
+    subset_cfg = load_subset_config(args.ava_subset_config)
+    print(f"Subset config: {subset_cfg.path}")
+    print(f"source_base_url: {subset_cfg.source_base_url}")
+    print("development:")
+    for e in subset_cfg.development:
+        print(f"  - {e.video_id} ({e.filename})")
+    print("held_out:")
+    for e in subset_cfg.held_out:
+        print(f"  - {e.video_id} ({e.filename})")
+    return EXIT_OK
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Evaluate REI VAD engines against labelled audio."
+        description=(
+            "Evaluate REI VAD engines against labelled audio. "
+            "Exit codes: 0=ok, 1=runtime/strict error, 2=usage, "
+            "3=validation failure, 4=held-out guard, 5=manifest drift."
+        )
     )
-    parser.add_argument(
-        "--audio-dir",
-        type=Path,
-        default=Path("data/processed/fsdd_eval"),
-    )
-    parser.add_argument(
-        "--labels-dir",
-        type=Path,
-        default=Path("data/labels/fsdd_eval"),
-    )
+    parser.add_argument("--dataset", choices=["fsdd", "ava"], default="fsdd")
+    parser.add_argument("--audio-dir", type=Path, default=Path("data/processed/fsdd_eval"))
+    parser.add_argument("--labels-dir", type=Path, default=Path("data/labels/fsdd_eval"))
     parser.add_argument(
         "--engines",
         nargs="+",
@@ -66,58 +179,111 @@ def main():
     parser.add_argument("--aggressiveness", type=int, choices=[0, 1, 2, 3], default=2)
     parser.add_argument("--frame-ms", type=int, choices=[10, 20, 30], default=20)
     parser.add_argument("--json-output", type=Path)
-    args = parser.parse_args()
+    parser.add_argument("--report-json", type=Path)
+    parser.add_argument("--csv", type=Path)
+    parser.add_argument("--purpose", choices=["tuning", "final"], default="tuning")
+    parser.add_argument("--final", action="store_true")
+    parser.add_argument("--config-id", type=str, default=None)
+    parser.add_argument("--collar", type=float, nargs="+", default=[0.0])
+    parser.add_argument("--segment-metrics", action="store_true")
+    parser.add_argument("--error-position", action="store_true")
+    parser.add_argument("--bootstrap", type=int, default=None)
+    parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--overwrite", action="store_true")
 
-    label_files = sorted(args.labels_dir.glob("clip_*.json"))
-    if not label_files:
+    # AVA-Speech metadata & manifest commands
+    parser.add_argument("--validate-dataset", choices=["ava"], default=None)
+    parser.add_argument("--generate-manifest", choices=["ava"], default=None)
+    parser.add_argument("--check-manifest", choices=["ava"], default=None)
+    parser.add_argument("--list-splits", choices=["ava"], default=None)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--ava-labels-csv", type=Path, default=DEFAULT_LABELS_CSV)
+    parser.add_argument("--ava-file-names", type=Path, default=DEFAULT_FILE_NAMES_TXT)
+    parser.add_argument("--ava-subset-config", type=Path, default=DEFAULT_SUBSET_CONFIG_PATH)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.validate_dataset == "ava":
+        return _handle_validate_ava(args)
+    if args.generate_manifest == "ava":
+        return _handle_generate_manifest_ava(args)
+    if args.check_manifest == "ava":
+        return _handle_check_manifest_ava(args)
+    if args.list_splits == "ava":
+        return _handle_list_splits_ava(args)
+
+    if args.dataset == "ava":
+        print(
+            "AVA-Speech audio has not been extracted yet. "
+            "Expected extracted mono 16 kHz WAV files in data/processed/ava_speech/.",
+            file=sys.stderr,
+        )
+        return EXIT_RUNTIME
+
+    adapter = FSDDAdapter(audio_dir=args.audio_dir, labels_dir=args.labels_dir)
+    if not adapter.label_files():
         parser.error("No clip label files found.")
 
-    results = {}
-    totals = {
-        engine: {"tp": 0, "fp": 0, "fn": 0, "tn": 0}
+    items = list(adapter.items())
+    for item in items:
+        print(f"Evaluating {item.file_id}")
+
+    specs = [
+        EngineSpec(
+            engine=engine,
+            frame_ms=args.frame_ms,
+            threshold_db=args.threshold_db if engine == "energy" else None,
+            aggressiveness=args.aggressiveness if engine == "webrtc" else None,
+        )
         for engine in args.engines
-    }
+    ]
+    purpose = "final" if args.final else args.purpose
+    evaluator = Evaluator(strict=args.strict)
 
-    for label_file in label_files:
-        labels = json.loads(label_file.read_text(encoding="utf-8"))
-        audio_file = args.audio_dir / labels["audio_file"]
-        intervals = labels["speech_segments"]
+    try:
+        run = evaluator.run(
+            items,
+            specs,
+            purpose=purpose,
+            collars=args.collar,
+            segment_metrics=args.segment_metrics,
+            error_position=args.error_position,
+            bootstrap=args.bootstrap,
+            config_id=args.config_id,
+            argv=sys.argv if argv is None else argv,
+        )
+    except HeldOutAccessError as exc:
+        print(f"Held-out protection error: {exc}", file=sys.stderr)
+        return EXIT_HELDOUT
+    except EvaluationError as exc:
+        print(f"Evaluation aborted (strict mode): {exc}", file=sys.stderr)
+        return EXIT_RUNTIME
 
-        print(f"Evaluating {audio_file.name}")
+    # Format legacy stdout & JSON output identically to Milestone 1 baseline.
+    primary_collar = f"{float(args.collar[0]):.6g}"
+    results: dict[str, dict] = {}
+    spec_by_engine = {spec.engine: spec for spec in specs}
 
-        for engine in args.engines:
-            result = run_vad(
-                file_path=audio_file,
-                engine=engine,
-                threshold_db=args.threshold_db,
-                aggressiveness=args.aggressiveness,
-                frame_ms=args.frame_ms,
-            )
-
-            truth = []
-            for frame in result.frames:
-                midpoint = (frame.start_time + frame.end_time) / 2
-                is_speech = any(
-                    segment["start"] <= midpoint < segment["end"]
-                    for segment in intervals
-                )
-                truth.append(is_speech)
-
-            metrics = calculate_metrics(truth, result.predictions)
-            add_counts(totals[engine], metrics)
-
-            results.setdefault(engine, {})[audio_file.name] = {
-                "frames_evaluated": len(truth),
-                "metrics": metrics,
-            }
+    for rec in run.per_file:
+        if f"{rec['collar_s']:.6g}" != primary_collar:
+            continue
+        results.setdefault(rec["engine"], {})[rec["file_id"]] = {
+            "frames_evaluated": rec["metrics"]["total_frames"],
+            "metrics": _legacy_metrics_dict(rec["metrics"]),
+        }
 
     print()
     print("PER-CLIP RESULTS")
     print("-" * 100)
     print(
-        '{:<9} {:<13} {:>6} {:>6} {:>6} {:>6} {:>11} {:>9} {:>9} {:>9}'.format('Engine', 'Clip', 'TP', 'FP', 'FN', 'TN', 'Precision', 'Recall', 'F1', 'FPR')
+        "{:<9} {:<13} {:>6} {:>6} {:>6} {:>6} {:>11} {:>9} {:>9} {:>9}".format(
+            "Engine", "Clip", "TP", "FP", "FN", "TN", "Precision", "Recall", "F1", "FPR"
+        )
     )
-
     for engine, clips in results.items():
         for clip, data in clips.items():
             m = data["metrics"]
@@ -131,22 +297,11 @@ def main():
     print()
     print("COMBINED RESULTS")
     print("-" * 100)
-
-    for engine, counts in totals.items():
-        total_frames = sum(
-            data["frames_evaluated"]
-            for data in results[engine].values()
-        )
-        truth = (
-            [True] * counts["tp"] + [False] * counts["fp"]
-            + [True] * counts["fn"] + [False] * counts["tn"]
-        )
-        predictions = (
-            [True] * counts["tp"] + [True] * counts["fp"]
-            + [False] * counts["fn"] + [False] * counts["tn"]
-        )
-        metrics = calculate_metrics(truth, predictions)
-
+    for engine in args.engines:
+        spec = spec_by_engine[engine]
+        pooled_entry = run.pooled[spec.config_hash][primary_collar]
+        metrics = _legacy_metrics_dict(pooled_entry["metrics"])
+        total_frames = pooled_entry["frames_evaluated"]
         print(
             f"{engine:<9} frames={total_frames:<6} "
             f"TP={metrics['tp']:<5} FP={metrics['fp']:<5} "
@@ -156,7 +311,7 @@ def main():
             f"F1={metrics['f1']:.3f} "
             f"FPR={metrics['false_positive_rate']:.3f}"
         )
-        results[engine]["combined"] = {
+        results.setdefault(engine, {})["combined"] = {
             "frames_evaluated": total_frames,
             "metrics": metrics,
         }
@@ -169,6 +324,24 @@ def main():
         )
         print(f"\nSaved detailed results to {args.json_output}")
 
+    report = build_report(run)
+    try:
+        if args.report_json:
+            write_report_atomic(args.report_json, report, overwrite=args.overwrite)
+            print(f"Saved canonical report to {args.report_json}")
+        if args.csv:
+            write_csv(args.csv, report, overwrite=args.overwrite)
+            print(f"Saved CSV report to {args.csv}")
+    except ReportExistsError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_RUNTIME
+
+    if args.report_json:
+        print()
+        print(format_terminal_report(report))
+
+    return EXIT_OK
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

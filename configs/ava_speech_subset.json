@@ -1,0 +1,45 @@
+{
+  "schema_version": "rei.ava_subset_config/1",
+  "dataset": "AVA-Speech",
+  "version": "v1.0",
+  "source_base_url": null,
+  "source_base_url_note": "No mirror URL is stored in the repository. Set explicitly before downloading; do not invent URLs.",
+  "splits": {
+    "development": [
+      {
+        "video_id": "914yZXz-iRs",
+        "filename": "914yZXz-iRs.mkv"
+      },
+      {
+        "video_id": "JNb4nWexD0I",
+        "filename": "JNb4nWexD0I.mkv"
+      },
+      {
+        "video_id": "PNZQ2UJfyQE",
+        "filename": "PNZQ2UJfyQE.mp4"
+      },
+      {
+        "video_id": "8nO5FFbIAog",
+        "filename": "8nO5FFbIAog.webm"
+      }
+    ],
+    "held_out": [
+      {
+        "video_id": "G5Yr20A5z_Q",
+        "filename": "G5Yr20A5z_Q.mkv"
+      },
+      {
+        "video_id": "8VZEwOCQ8bc",
+        "filename": "8VZEwOCQ8bc.mkv"
+      },
+      {
+        "video_id": "qrkff49p4E4",
+        "filename": "qrkff49p4E4.mp4"
+      },
+      {
+        "video_id": "QCLQYnt3aMo",
+        "filename": "QCLQYnt3aMo.webm"
+      }
+    ]
+  }
+}
