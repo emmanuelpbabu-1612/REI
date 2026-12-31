@@ -1,0 +1,6 @@
+{"v":1,"id":"c-1","type":"hello_ok","payload":{"protocol":1,"server":"rei-assistant","uid":1000,"pid":4242,"capabilities":["text","tools","confirmations"]}}
+{"v":1,"type":"event","payload":{"kind":"state_changed","trace_id":"trace-1","seq":1,"ts":1700000000.0,"from_state":"idle","to_state":"thinking","trigger":"transcript_ready"}}
+{"v":1,"type":"event","payload":{"kind":"confirmation_requested","trace_id":"trace-1","seq":2,"ts":1700000000.0,"plan_hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tier":2,"preview":"{\"tool\":\"fake_delete_note\"}","expires_at":1700000060.0}}
+{"v":1,"type":"confirmation_request","payload":{"plan_hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tier":2,"preview":"{\"tool\":\"fake_delete_note\"}","expires_at":1700000060.0,"tool":"fake_delete_note"}}
+{"v":1,"id":"c-3","type":"turn_result","payload":{"trace_id":"trace-1","reply":"Done, created the note.","status":"ok","rewritten":false,"evidence_ids":["res-1"],"tool_results":[{"result_id":"res-1","tool":"fake_create_note","status":"ok","error":"","output":{"name":"demo"},"duration_ms":1.5,"evidence":[]}],"notes":[]}}
+{"v":1,"id":"c-5","type":"error","payload":{"code":"invalid_payload","message":"payload is invalid"}}

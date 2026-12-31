@@ -1,0 +1,7 @@
+{"v":1,"id":"c-1","type":"hello","payload":{"client":"repl","protocol":1,"capabilities":["text"]}}
+{"v":1,"id":"c-2","type":"subscribe","payload":{"kinds":["state_changed","confirmation_requested"]}}
+{"v":1,"id":"c-3","type":"submit_text","payload":{"text":"what time is it?"}}
+{"v":1,"id":"c-4","type":"confirm","payload":{"plan_hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","approved":true,"channel":"typed"}}
+{"v":1,"id":"c-5","type":"cancel","payload":{"reason":"user cancel"}}
+{"v":1,"id":"c-6","type":"panic","payload":{"reason":"cli panic"}}
+{"v":1,"id":"c-7","type":"get_state","payload":{}}

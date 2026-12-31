@@ -12,6 +12,9 @@ dependencies = [
     "webrtcvad-wheels>=2.0.14.post1",
 ]
 
+[project.scripts]
+rei-assistant = "rei.assistant.cli:main"
+
 [build-system]
 requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
@@ -26,6 +29,9 @@ addopts = "-ra"
 markers = [
     "realdata: tests that require local real dataset files (skipped when absent)",
     "slow: slow integration or benchmark tests",
+    "hardware: tests that require real audio/desktop hardware",
+    "realmodel: tests that require a local real model",
+    "ui: tests that require a graphical display or UI stack",
 ]
 
 [tool.ruff]
