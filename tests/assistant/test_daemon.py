@@ -340,9 +340,10 @@ def test_cancel_during_confirmation(tmp_path: Path, workspace: Path) -> None:
             outcome = await asyncio.wait_for(handle.wait(), timeout=2.0)
             assert outcome.status == "cancelled"
             assert daemon.state.value == "idle"
-            assert daemon.confirm(pending.plan_hash, True, "typed").status == (
-                "cancelled"
-            ) or daemon.confirm(pending.plan_hash, True, "typed").status == "replayed"
+            resolution = daemon.confirm(pending.plan_hash, True, "typed")
+            assert resolution.status in {"cancelled", "replayed"}
+            assert resolution.approved is False
+            assert daemon.confirmations.list_pending() == []
         finally:
             await daemon.stop()
 

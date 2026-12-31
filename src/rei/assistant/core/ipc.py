@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from ..config.paths import ensure_private_dir
 from .clock import Clock, SystemClock
 from .events import Event, event_payload
 
@@ -239,6 +240,10 @@ def _validate_client_payload(msg_type: str, payload: Mapping[str, Any]) -> None:
                     )
     elif msg_type == "get_state":
         _check_keys(payload, required=set(), optional=set(), context="get_state")
+    elif msg_type == "ptt":
+        _check_keys(payload, required=set(), optional={"action"}, context="ptt")
+        if "action" in payload:
+            _expect_str(payload["action"], "action", max_length=32)
     else:
         raise IpcProtocolError("unknown_type", f"unknown client type {msg_type!r}")
 
@@ -331,7 +336,7 @@ def _validate_server_payload(msg_type: str, payload: Mapping[str, Any]) -> None:
 
 
 _CLIENT_TYPES = frozenset(
-    {"hello", "submit_text", "confirm", "cancel", "panic", "subscribe", "get_state"}
+    {"hello", "submit_text", "confirm", "cancel", "panic", "subscribe", "get_state", "ptt"}
 )
 _SERVER_TYPES = frozenset(
     {"hello_ok", "event", "turn_result", "confirmation_request", "error"}
@@ -591,8 +596,7 @@ class IpcServer:
 
     async def start(self, handler: ClientHandler) -> None:
         self._handler = handler
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        os.chmod(self.path.parent, 0o700)
+        ensure_private_dir(self.path.parent)
         if self.path.exists() or self.path.is_symlink():
             mode = self.path.lstat().st_mode
             if not stat.S_ISSOCK(mode):

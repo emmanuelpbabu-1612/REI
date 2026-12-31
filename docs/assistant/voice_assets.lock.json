@@ -1,0 +1,127 @@
+{
+  "schema_version": "rei.voice_assets_lock/1",
+  "assets": {
+    "whisper-base": {
+      "asset_id": "whisper-base",
+      "repo_id": "Systran/faster-whisper-base",
+      "revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+      "licence": "MIT",
+      "local_dir": "/home/eman1612/.local/share/rei/models/whisper/base",
+      "total_bytes": 147882941,
+      "redirect_hosts_seen": [
+        "huggingface.co",
+        "us.aws.cdn.hf.co"
+      ],
+      "fetched_utc": "2026-12-31T07:28:07.036764+00:00",
+      "files": [
+        {
+          "path": "/home/eman1612/.local/share/rei/models/whisper/base/config.json",
+          "source_url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/config.json",
+          "size_bytes": 2309,
+          "sha256": "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a",
+          "linked_etag": null
+        },
+        {
+          "path": "/home/eman1612/.local/share/rei/models/whisper/base/model.bin",
+          "source_url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin",
+          "size_bytes": 145217532,
+          "sha256": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+          "linked_etag": "\"0c4d8d814973160f53608ff0aa1618a90abbce9ed632bbc54930475ba82ce973\""
+        },
+        {
+          "path": "/home/eman1612/.local/share/rei/models/whisper/base/tokenizer.json",
+          "source_url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/tokenizer.json",
+          "size_bytes": 2203239,
+          "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+          "linked_etag": "\"7818adb6de9fa3064d3ff81226fdd675be1f6344\""
+        },
+        {
+          "path": "/home/eman1612/.local/share/rei/models/whisper/base/vocabulary.txt",
+          "source_url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/vocabulary.txt",
+          "size_bytes": 459861,
+          "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+          "linked_etag": "\"c9074644d9d1205686f16d411564729461324b75\""
+        }
+      ]
+    },
+    "whisper-small": {
+      "asset_id": "whisper-small",
+      "repo_id": "Systran/faster-whisper-small",
+      "revision": "536b0662742c02347bc0e980a01041f333bce120",
+      "licence": "MIT",
+      "local_dir": "/home/eman1612/.local/share/rei/models/whisper/small",
+      "total_bytes": 486212372,
+      "redirect_hosts_seen": [
+        "huggingface.co",
+        "us.aws.cdn.hf.co"
+      ],
+      "fetched_utc": "2026-12-31T07:30:05.093878+00:00",
+      "files": [
+        {
+          "path": "/home/eman1612/.local/share/rei/models/whisper/small/config.json",
+          "source_url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/config.json",
+          "size_bytes": 2370,
+          "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828",
+          "linked_etag": "\"e5047537059bd8f182d9ca64c470201585015187\""
+        },
+        {
+          "path": "/home/eman1612/.local/share/rei/models/whisper/small/model.bin",
+          "source_url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin",
+          "size_bytes": 483546902,
+          "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+          "linked_etag": "\"429ffc84492c1122da005d7274fc397bf142fe12066eb7e4612dc25c579db2ea\""
+        },
+        {
+          "path": "/home/eman1612/.local/share/rei/models/whisper/small/tokenizer.json",
+          "source_url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/tokenizer.json",
+          "size_bytes": 2203239,
+          "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+          "linked_etag": "\"7818adb6de9fa3064d3ff81226fdd675be1f6344\""
+        },
+        {
+          "path": "/home/eman1612/.local/share/rei/models/whisper/small/vocabulary.txt",
+          "source_url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt",
+          "size_bytes": 459861,
+          "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+          "linked_etag": "\"c9074644d9d1205686f16d411564729461324b75\""
+        }
+      ]
+    },
+    "piper-kristin": {
+      "asset_id": "piper-kristin",
+      "repo_id": "rhasspy/piper-voices",
+      "revision": "8d2c956a41f53fda9e69322732b123196795ab29",
+      "licence": "Public domain per MODEL_CARD",
+      "local_dir": "/home/eman1612/.local/share/rei/models/piper/en_US-kristin-medium",
+      "total_bytes": 63536826,
+      "redirect_hosts_seen": [
+        "huggingface.co",
+        "us.aws.cdn.hf.co"
+      ],
+      "fetched_utc": "2026-12-31T07:30:22.308170+00:00",
+      "files": [
+        {
+          "path": "/home/eman1612/.local/share/rei/models/piper/en_US-kristin-medium/en_US-kristin-medium.onnx",
+          "source_url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/kristin/medium/en_US-kristin-medium.onnx",
+          "size_bytes": 63531379,
+          "sha256": "5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4",
+          "linked_etag": "\"889377ff77bcff81949678320f20284d05fbaf098315391c8f6b3e5f5114d1fb\""
+        },
+        {
+          "path": "/home/eman1612/.local/share/rei/models/piper/en_US-kristin-medium/en_US-kristin-medium.onnx.json",
+          "source_url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/kristin/medium/en_US-kristin-medium.onnx.json",
+          "size_bytes": 4968,
+          "sha256": "5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c",
+          "linked_etag": "\"e94be84ab0dc3532b4b2b48cbb1f5d4a8746bedd\""
+        },
+        {
+          "path": "/home/eman1612/.local/share/rei/models/piper/en_US-kristin-medium/MODEL_CARD",
+          "source_url": "https://huggingface.co/rhasspy/piper-voices/resolve/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/kristin/medium/MODEL_CARD",
+          "size_bytes": 479,
+          "sha256": "8c181b1d5f7d8152b914faab941fcbe6b8f0495e63e5189d6f27b8c68c8393fc",
+          "linked_etag": "\"40000a8e64cf5deb284a999cda92af78cdae783a\""
+        }
+      ]
+    }
+  }
+}

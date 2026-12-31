@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from ..config.paths import ensure_private_dir
 from ..core.clock import Clock, SystemClock
 from ..memory.secrets import SecretDetector
 from .chain import GENESIS_HASH, ChainStatus, canonical_json, entry_hash, verify_chain
@@ -50,7 +51,7 @@ class AuditLog:
         self.detector = detector or SecretDetector()
 
     def _ensure_file(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(self.path.parent)
         if not self.path.exists():
             fd = os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600)
             os.close(fd)

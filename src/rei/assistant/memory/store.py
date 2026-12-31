@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..config.paths import ensure_private_dir
 from ..core.clock import Clock, SystemClock
 from .secrets import SecretDetector
 
@@ -76,11 +77,7 @@ class MemoryStore:
         self._conn: sqlite3.Connection | None = None
 
     def initialize(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.chmod(self.path.parent, 0o700)
-        except OSError:  # pragma: no cover - best effort on odd filesystems
-            pass
+        ensure_private_dir(self.path.parent)
         existed = self.path.exists()
         if not existed:
             self.path.touch(mode=0o600)

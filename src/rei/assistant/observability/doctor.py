@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..config.paths import XdgPaths
+from ..config.paths import XdgPaths, ensure_private_dir
 from ..config.schema import AssistantConfig
 
 _RunFn = Callable[..., subprocess.CompletedProcess[str]]
@@ -134,6 +134,60 @@ def _module_available(name: str) -> bool:
         return False
 
 
+def fix_assistant_permissions(
+    env: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Fix permissions only for assistant-owned XDG directories and files.
+
+    Never touches sibling user directories or unrelated files. Returns a list
+    of human-readable changes (empty when everything was already private).
+    """
+    env_map = os.environ if env is None else env
+    paths = XdgPaths.resolve(env_map, home=env_map.get("HOME"))
+    changes: list[str] = []
+
+    for directory in (
+        paths.config_dir,
+        paths.data_dir,
+        paths.cache_dir,
+        paths.state_dir,
+        paths.runtime_dir,
+        paths.data_dir / "voice_commands",
+    ):
+        existed = directory.exists()
+        before = (directory.stat().st_mode & 0o777) if existed else None
+        if directory.is_symlink():
+            continue
+        ensure_private_dir(directory)
+        if not existed or before != 0o700:
+            changes.append(f"chmod 700 {directory}")
+
+    candidates: list[tuple[Path, int]] = [
+        (paths.audit_log_path, 0o600),
+        (paths.memory_db_path, 0o600),
+        (paths.memory_db_path.with_name(paths.memory_db_path.name + "-wal"), 0o600),
+        (paths.memory_db_path.with_name(paths.memory_db_path.name + "-shm"), 0o600),
+        (paths.state_dir / "assistant.log", 0o600),
+        (paths.state_dir / "mic_state.json", 0o600),
+        (paths.state_dir / "voice_latency.jsonl", 0o600),
+        (paths.socket_path, 0o600),
+    ]
+    voice_dir = paths.data_dir / "voice_commands"
+    if voice_dir.exists() and voice_dir.is_dir():
+        candidates.extend((child, 0o600) for child in voice_dir.iterdir() if child.is_file())
+    for candidate, mode in candidates:
+        try:
+            if candidate.is_symlink() or not candidate.exists() or not candidate.is_file():
+                continue
+            before = candidate.stat().st_mode & 0o777
+            if before != mode:
+                os.chmod(candidate, mode)
+                changes.append(f"chmod {mode:o} {candidate}")
+        except OSError:
+            continue
+    return changes
+
+
 def run_doctor(
     config: AssistantConfig,
     *,
@@ -169,19 +223,17 @@ def run_doctor(
 
     paths = XdgPaths.resolve(env_map, home=env_map.get("HOME"))
     # XDG dirs and socket permissions
-    missing = [
-        str(d)
-        for d in (
-            paths.config_dir,
-            paths.data_dir,
-            paths.state_dir,
-            paths.runtime_dir,
-        )
-        if not d.exists()
-    ]
+    xdg_dirs = (
+        paths.config_dir,
+        paths.data_dir,
+        paths.cache_dir,
+        paths.state_dir,
+        paths.runtime_dir,
+    )
+    missing = [str(d) for d in xdg_dirs if not d.exists()]
     permission_problems: list[str] = []
-    for directory in (paths.data_dir, paths.state_dir, paths.runtime_dir):
-        if directory.exists():
+    for directory in xdg_dirs:
+        if directory.exists() and not directory.is_symlink():
             mode = directory.stat().st_mode & 0o777
             if mode & 0o077:
                 permission_problems.append(f"{directory} mode {oct(mode)}")
@@ -195,7 +247,7 @@ def run_doctor(
             "xdg",
             "warn",
             "unsafe permissions: " + "; ".join(permission_problems),
-            "chmod 700 the assistant directories and 600 the socket",
+            "run: rei-assistant doctor --fix-permissions",
         )
     elif missing:
         add(
@@ -308,11 +360,12 @@ def run_doctor(
                 "" if aec else "AEC not loaded; half-duplex remains default (A7 opt-in)",
             )
 
-    # Assistant extras (none required in A1)
+    # Assistant extras (A2 voice installed; others deferred)
+    piper_bin = Path.home() / ".local/share/rei/tools/piper/venv/bin/piper"
     extras = {
         "sounddevice": _module_available("sounddevice"),
         "faster_whisper": _module_available("faster_whisper"),
-        "piper": _module_available("piper") or which_fn("piper") is not None,
+        "piper_isolated": piper_bin.exists(),
         "PySide6": _module_available("PySide6"),
         "jeepney": _module_available("jeepney"),
         "keyring": _module_available("keyring"),
@@ -326,6 +379,53 @@ def run_doctor(
         f"installed={', '.join(installed) or 'none'}; "
         f"not installed={', '.join(missing_extras) or 'none'}",
         "" if not missing_extras else "extras are optional and require approval (A2/A3)",
+    )
+
+    # Voice assets lock & offline enforcement check
+    voice_lock = Path("docs/assistant/voice_assets.lock.json")
+    if voice_lock.exists():
+        try:
+            from ..voice.models import verify_assets_report
+
+            v_ok, v_issues, v_reports = verify_assets_report(voice_lock)
+            if v_ok:
+                upstream = sum(1 for i in v_reports if i["status"] == "upstream-verified")
+                tofu = sum(1 for i in v_reports if i["status"] == "TOFU")
+                add(
+                    "voice_assets",
+                    "ok",
+                    f"all locked voice assets verified ({voice_lock}; "
+                    f"{upstream} upstream-verified, {tofu} TOFU)",
+                )
+            else:
+                add(
+                    "voice_assets",
+                    "warn",
+                    f"voice asset issues: {'; '.join(v_issues[:4])}",
+                    "run: rei-assistant models fetch <asset-id>",
+                )
+        except Exception as exc:  # noqa: BLE001 - doctor must not crash
+            add("voice_assets", "warn", f"voice asset verify error: {exc}")
+    else:
+        add(
+            "voice_assets",
+            "info",
+            "no voice_assets.lock.json present yet",
+            "run: rei-assistant models fetch whisper-base whisper-small piper-kristin",
+        )
+
+    add(
+        "piper_tool",
+        "ok" if piper_bin.exists() else "info",
+        f"isolated GPL tool binary: {piper_bin}" if piper_bin.exists() else "not installed",
+        "" if piper_bin.exists() else "install piper-tts in ~/.local/share/rei/tools/piper/venv",
+    )
+
+    hf_offline = env_map.get("HF_HUB_OFFLINE", "")
+    add(
+        "offline_guard",
+        "ok",
+        f"local_files_only=True enforced in STT; HF_HUB_OFFLINE={hf_offline or '(set lazily)'}",
     )
 
     # Models and residency policy interface

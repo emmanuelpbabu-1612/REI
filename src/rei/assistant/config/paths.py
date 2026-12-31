@@ -8,6 +8,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def ensure_private_dir(path: Path | str, mode: int = 0o700) -> Path:
+    """Create an assistant-owned directory and enforce private permissions on it.
+
+    Only the leaf directory is chmod-ed; parent directories (such as
+    ``~/.local/share``) belong to the user/XDG layout and are not modified.
+    """
+    directory = Path(path)
+    directory.mkdir(parents=True, exist_ok=True)
+    os.chmod(directory, mode)
+    return directory
+
+
 @dataclass(frozen=True)
 class XdgPaths:
     config_dir: Path
@@ -34,9 +46,7 @@ class XdgPaths:
         data_home = base("XDG_DATA_HOME", home_path / ".local" / "share")
         cache_home = base("XDG_CACHE_HOME", home_path / ".cache")
         state_home = base("XDG_STATE_HOME", home_path / ".local" / "state")
-        runtime_base = base(
-            "XDG_RUNTIME_DIR", state_home / "runtime"
-        )
+        runtime_base = base("XDG_RUNTIME_DIR", state_home / "runtime")
         return cls(
             config_dir=config_home / "rei",
             data_dir=data_home / "rei",
@@ -53,8 +63,7 @@ class XdgPaths:
             self.state_dir,
             self.runtime_dir,
         ):
-            directory.mkdir(parents=True, exist_ok=True)
-            os.chmod(directory, mode)
+            ensure_private_dir(directory, mode)
 
     @property
     def config_file(self) -> Path:

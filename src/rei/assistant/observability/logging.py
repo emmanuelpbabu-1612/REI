@@ -10,6 +10,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
+from ..config.paths import ensure_private_dir
 from ..memory.secrets import SecretDetector
 
 _LOGGER_NAME = "rei.assistant"
@@ -69,7 +70,7 @@ def configure_logging(
     logger.addHandler(stream_handler)
     if json_file is not None:
         path = Path(json_file)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(path.parent)
         if not path.exists():
             fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
             os.close(fd)

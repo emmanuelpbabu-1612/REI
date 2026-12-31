@@ -30,7 +30,7 @@ from .memory.store import (
     MemoryStore,
     MemoryWriteRejected,
 )
-from .observability.doctor import run_doctor
+from .observability.doctor import fix_assistant_permissions, run_doctor
 from .observability.logging import configure_logging
 
 
@@ -185,10 +185,18 @@ def _cmd_config(args: argparse.Namespace) -> int:
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
     config = _load(args)
+    fixed: list[str] = []
+    if getattr(args, "fix_permissions", False):
+        fixed = fix_assistant_permissions(os.environ)
     report = run_doctor(config)
     if args.json:
-        print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
+        payload = report.to_dict()
+        payload["fixed_permissions"] = fixed
+        print(json.dumps(payload, indent=2, sort_keys=True))
     else:
+        if fixed:
+            for change in fixed:
+                print(f"fixed: {change}")
         print(report.render())
     return 0 if report.ok else 1
 
@@ -320,7 +328,185 @@ def _cmd_stats(args: argparse.Namespace) -> int:
     print(f"audit_entries: {status.count}")
     print(f"audit_chain_ok: {status.ok}")
     print(f"tool_counts: {json.dumps(tools, sort_keys=True)}")
+    from .voice.latency import summarize_traces
+
+    v_stats = summarize_traces(paths.state_dir / "voice_latency.jsonl")
+    print(f"voice_turns: {v_stats['count']} (contaminated={v_stats['contaminated_count']})")
+    if v_stats["stages"]:
+        print(f"voice_latency_ms: {json.dumps(v_stats['stages'], sort_keys=True)}")
     return 0 if status.ok else 1
+
+
+def _cmd_models(args: argparse.Namespace) -> int:
+    from .voice.models import (
+        ASSETS,
+        DEFAULT_LOCK_PATH,
+        DEFAULT_MODELS_DIR,
+        fetch_asset,
+        verify_assets_report,
+    )
+
+    if args.models_action == "list":
+        for aid, spec in sorted(ASSETS.items()):
+            print(f"{aid:<16} {spec.repo_id}@{spec.revision[:12]} ({spec.licence})")
+        return 0
+    if args.models_action == "verify":
+        ok, issues, reports = verify_assets_report(args.lock or DEFAULT_LOCK_PATH)
+        for item in reports:
+            label = item["status"]
+            if label == "upstream-verified":
+                detail = (
+                    f"asset={item['asset_id']} file={item['file']} "
+                    f"{item['upstream_kind']}={item['upstream_observed']} "
+                    f"== upstream {item['upstream_expected']} "
+                    f"(revision {item['upstream_revision']})"
+                )
+            elif label == "TOFU":
+                detail = (
+                    f"asset={item['asset_id']} file={item['file']} "
+                    f"sha256={item.get('sha256', '')} matches lockfile only; "
+                    "no upstream object evidence (TOFU, not upstream-verified)"
+                )
+            elif label == "missing":
+                detail = f"asset={item['asset_id']} file={item['file']} MISSING"
+            else:
+                detail = (
+                    f"asset={item['asset_id']} file={item['file']} MISMATCH "
+                    f"lock={item['lock_sha256']} local={item.get('sha256', '')} "
+                    f"upstream_expected={item.get('upstream_expected')} "
+                    f"upstream_observed={item.get('upstream_observed')}"
+                )
+            stream = sys.stdout if label != "mismatch" and label != "missing" else sys.stderr
+            print(f"{item['file']}: {label} ({detail})", file=stream)
+        if ok:
+            upstream = sum(1 for i in reports if i["status"] == "upstream-verified")
+            tofu = sum(1 for i in reports if i["status"] == "TOFU")
+            print(f"voice assets OK: {upstream} upstream-verified, {tofu} TOFU")
+            return 0
+        for issue in issues:
+            print(f"FAIL: {issue}", file=sys.stderr)
+        return 1
+    # fetch
+    for aid in args.asset_ids:
+        entry = fetch_asset(
+            aid,
+            models_dir=args.models_dir or DEFAULT_MODELS_DIR,
+            lock_path=args.lock or DEFAULT_LOCK_PATH,
+        )
+        print(
+            f"fetched {aid}: {entry['total_bytes']:,} bytes "
+            f"hosts={entry['redirect_hosts_seen']} -> {entry['local_dir']}"
+        )
+    return 0
+
+
+def _cmd_ptt(args: argparse.Namespace) -> int:
+    paths = _paths()
+    socket_path = Path(args.socket) if args.socket else paths.socket_path
+
+    async def go() -> int:
+        client = IpcClient(socket_path)
+        try:
+            await client.connect()
+            await client.hello("ptt-cli")
+            await client.receive()
+            await client.send(
+                ClientMessage(
+                    type="ptt",
+                    payload={"action": args.action},
+                    id=client.next_id(),
+                )
+            )
+            return 0
+        except (OSError, Exception) as exc:  # noqa: BLE001
+            print(f"ptt failed: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            await client.close()
+
+    code = asyncio.run(go())
+    if code == 0:
+        print(f"ptt {args.action} sent")
+    return code
+
+
+def _cmd_mute(args: argparse.Namespace) -> int:
+    del args
+    from .voice.capture import MicIndicator
+
+    ind = MicIndicator(_paths().state_dir / "mic_state.json")
+    ind.set_live(False, muted=True)
+    print("microphone hard-muted (state file updated)")
+    return 0
+
+
+def _cmd_record_set(args: argparse.Namespace) -> int:
+    from .voice.record_set import (
+        COMMAND_PHRASES,
+        DEFAULT_RECORD_DIR,
+        VoiceCommandRecorder,
+        format_phrase_table,
+    )
+
+    action = getattr(args, "action", None)
+    if args.list or action == "list":
+        print(format_phrase_table())
+        return 0
+    if action != "run":
+        print(
+            f"Phrase set has {len(COMMAND_PHRASES)} phrases; output dir: "
+            f"{args.out_dir or DEFAULT_RECORD_DIR} (git-ignored)."
+        )
+        print("Usage: rei-assistant record-set run [--device NAME] "
+              "[--only-condition CONDITION]")
+        print("       rei-assistant record-set list")
+        return 2
+    record_dir = args.out_dir or DEFAULT_RECORD_DIR
+    recorder = VoiceCommandRecorder(
+        record_dir=record_dir,
+        device_name=args.device or "default",
+        only_condition=args.only_condition,
+        redo_accepted=bool(getattr(args, "redo_accepted", False)),
+        countdown_s=float(getattr(args, "countdown", 3.0)),
+        noise_ref_seconds=float(getattr(args, "noise_ref_seconds", 5.0)),
+    )
+    summary = recorder.run()
+    print(
+        f"record-set finished: accepted={summary.accepted} "
+        f"skipped={summary.skipped} redo={summary.redo_requests} "
+        f"quit_early={summary.quit_early}"
+    )
+    return 0
+
+
+def _cmd_systemd_unit(args: argparse.Namespace) -> int:
+    del args
+    from .core.systemd_unit import render_user_unit
+
+    print(render_user_unit(), end="")
+    return 0
+
+
+def _cmd_calibrate(args: argparse.Namespace) -> int:
+    from .voice.calibrate import (
+        compute_calibration,
+        record_and_calibrate,
+        save_calibration_profile,
+    )
+
+    if args.dry_run:
+        import numpy as np
+
+        noise = np.zeros(16000, dtype=np.float32) + 0.002
+        speech = np.full(16000, 0.05, dtype=np.float32)
+        prof = compute_calibration(noise, speech)
+    else:
+        prof = record_and_calibrate(duration_s=10.0, sample_rate=16000)
+    print(json.dumps(prof.to_dict(), indent=2))
+    if args.save_profile:
+        save_calibration_profile(prof, args.save_profile)
+        print(f"Saved calibration profile to {args.save_profile}")
+    return 0
 
 
 async def _run_daemon_async(args: argparse.Namespace) -> int:
@@ -432,6 +618,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_doctor = sub.add_parser("doctor", help="print capability report")
     p_doctor.add_argument("--json", action="store_true")
+    p_doctor.add_argument(
+        "--fix-permissions",
+        action="store_true",
+        help="chmod only assistant-owned XDG directories/files to 0700/0600",
+    )
     p_doctor.set_defaults(func=_cmd_doctor)
 
     p_audit = sub.add_parser("audit", help="inspect the audit log")
@@ -484,6 +675,63 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_stats = sub.add_parser("stats", help="summarise audit and runtime stats")
     p_stats.set_defaults(func=_cmd_stats)
+
+    p_models = sub.add_parser("models", help="fetch or verify approved voice assets")
+    models_sub = p_models.add_subparsers(dest="models_action", required=True)
+    p_m_list = models_sub.add_parser("list")
+    p_m_list.set_defaults(func=_cmd_models)
+    p_m_verify = models_sub.add_parser("verify")
+    p_m_verify.add_argument("--lock", type=Path, default=None)
+    p_m_verify.set_defaults(func=_cmd_models)
+    p_m_fetch = models_sub.add_parser("fetch")
+    p_m_fetch.add_argument("asset_ids", nargs="+")
+    p_m_fetch.add_argument("--models-dir", type=Path, default=None)
+    p_m_fetch.add_argument("--lock", type=Path, default=None)
+    p_m_fetch.set_defaults(func=_cmd_models)
+
+    p_ptt = sub.add_parser("ptt", help="send push-to-talk toggle to running daemon")
+    p_ptt.add_argument("--socket")
+    p_ptt.add_argument("--action", default="toggle")
+    p_ptt.set_defaults(func=_cmd_ptt)
+
+    p_mute = sub.add_parser("mute", help="hard-mute microphone state")
+    p_mute.set_defaults(func=_cmd_mute)
+
+    p_rec = sub.add_parser("record-set", help="guided local command phrase recorder")
+    p_rec.add_argument(
+        "action",
+        nargs="?",
+        choices=("run", "list"),
+        default=None,
+        help="run the interactive recorder or list phrases",
+    )
+    p_rec.add_argument("--list", action="store_true", help="print phrase list")
+    p_rec.add_argument("--out-dir", type=Path, default=None)
+    p_rec.add_argument(
+        "--device",
+        default=None,
+        help="input device name (case-insensitive substring; default: system default)",
+    )
+    p_rec.add_argument(
+        "--only-condition",
+        default=None,
+        help="clean | background_media | distance_2m | instrumental_music | speech_heavy",
+    )
+    p_rec.add_argument("--redo-accepted", action="store_true")
+    p_rec.add_argument("--countdown", type=float, default=3.0)
+    p_rec.add_argument("--noise-ref-seconds", type=float, default=5.0)
+    p_rec.set_defaults(func=_cmd_record_set)
+
+    p_unit = sub.add_parser(
+        "systemd-unit",
+        help="print (do not install) a hardened systemd user unit for the daemon",
+    )
+    p_unit.set_defaults(func=_cmd_systemd_unit)
+
+    p_cal = sub.add_parser("calibrate", help="in-memory mic noise/speech calibration")
+    p_cal.add_argument("--dry-run", action="store_true")
+    p_cal.add_argument("--save-profile", type=Path, default=None)
+    p_cal.set_defaults(func=_cmd_calibrate)
 
     return parser
 

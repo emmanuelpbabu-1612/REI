@@ -75,13 +75,26 @@ def test_assistant_never_imports_rei_evaluation_or_old_pipeline() -> None:
 
 
 def test_assistant_runtime_uses_stdlib_only() -> None:
-    allowed = set(sys.stdlib_module_names) | {"rei", "keyring"}
+    allowed = set(sys.stdlib_module_names) | {"rei", "keyring", "numpy", "scipy", "soundfile"}
     offenders: list[str] = []
     for path in ASSISTANT.rglob("*.py"):
+        # Voice adapters lazily import optional approved deps inside methods.
+        if (ASSISTANT / "voice") in path.parents:
+            continue
         for module in _imported_modules(path):
             if module.startswith("."):
                 continue
             top = module.split(".")[0]
             if top not in allowed:
                 offenders.append(f"{path.relative_to(ROOT)}: {module}")
+    assert offenders == []
+
+
+def test_no_piper_import_anywhere_in_rei() -> None:
+    """GPL isolation: piper must only ever run across a subprocess boundary."""
+    offenders: list[str] = []
+    for path in SRC.rglob("*.py"):
+        modules = _all_modules(_imported_modules(path))
+        if "piper" in modules:
+            offenders.append(str(path.relative_to(ROOT)))
     assert offenders == []

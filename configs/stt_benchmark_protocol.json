@@ -1,0 +1,470 @@
+{
+  "protocol_id": "rei.stt_benchmark/1",
+  "schema_version": 1,
+  "status": "frozen-before-results",
+  "created_utc": "2026-12-31T14:53:21+00:00",
+  "dataset": {
+    "source": "src/rei/assistant/voice/record_set.py COMMAND_PHRASES",
+    "phrase_count": 40,
+    "conditions": [
+      "clean",
+      "background_media",
+      "distance_2m"
+    ],
+    "split": {
+      "method": "seeded stratified sampling by category",
+      "seed": 20261231,
+      "tuning_count": 24,
+      "test_count": 16,
+      "same_split_across_conditions": true,
+      "test_split_used_for_settings": false,
+      "tuning_ids": [
+        "app_01",
+        "app_03",
+        "app_06",
+        "app_07",
+        "file_02",
+        "file_03",
+        "file_05",
+        "file_07",
+        "dev_01",
+        "dev_02",
+        "dev_03",
+        "dev_05",
+        "dev_07",
+        "media_01",
+        "media_02",
+        "media_05",
+        "sys_02",
+        "sys_03",
+        "sys_05",
+        "sys_06",
+        "q_01",
+        "q_02",
+        "q_05",
+        "q_06"
+      ],
+      "test_ids": [
+        "app_02",
+        "app_04",
+        "app_05",
+        "file_01",
+        "file_04",
+        "file_06",
+        "dev_04",
+        "dev_06",
+        "dev_08",
+        "media_03",
+        "media_04",
+        "media_06",
+        "sys_01",
+        "sys_04",
+        "q_03",
+        "q_04"
+      ]
+    }
+  },
+  "vocabulary_prompt": {
+    "options": [
+      "off",
+      "on"
+    ],
+    "text": "Vocabulary hints: REI, Niri, PipeWire, Waybar, Alacritty, Firefox, Obsidian, VS Code, pytest, ruff, Git, Python, Rust, Bengaluru, Hyderabad, Kochi, Rohan, TOML, CSV, JSON, milliseconds.",
+    "origin": "written before recordings from app, tool and project names; not derived from recordings or transcripts",
+    "constraints": [
+      "no test phrase appears verbatim in prompt",
+      "no full command phrase appears in prompt"
+    ]
+  },
+  "text_normalisation": {
+    "implementation": "rei.assistant.voice.text_norm.normalize_for_wer",
+    "rules": [
+      "Unicode NFKC and lowercase",
+      "strip punctuation; . _ - / separate tokens",
+      "spoken symbols: standalone dot and underscore are punctuation separators and are dropped",
+      "fixed number rule: English number words and point decimals convert to canonical decimal digits; Arabic digit tokens are canonicalised without leading zeros; decimals split into digit tokens"
+    ],
+    "used_for": [
+      "wer",
+      "keyword_accuracy",
+      "critical_word_error_rate",
+      "bootstrap_wer_ci"
+    ]
+  },
+  "metrics": {
+    "wer": {
+      "definition": "Levenshtein token edit distance divided by reference token count after shared normalisation",
+      "normalisation": "rei.assistant.voice.text_norm.normalize_for_wer"
+    },
+    "keyword_accuracy": {
+      "definition": "fraction of listed entity tokens per phrase present in normalised hypothesis",
+      "entity_tokens_by_phrase": {
+        "app_01": [
+          "Firefox"
+        ],
+        "app_02": [
+          "VS Code"
+        ],
+        "app_03": [
+          "terminal",
+          "workspace"
+        ],
+        "app_04": [
+          "file manager"
+        ],
+        "app_05": [
+          "browser tab"
+        ],
+        "app_06": [
+          "Obsidian",
+          "notes"
+        ],
+        "app_07": [
+          "open windows",
+          "Niri"
+        ],
+        "file_01": [
+          "sprint_plan"
+        ],
+        "file_02": [
+          "README"
+        ],
+        "file_03": [
+          "Python",
+          "src"
+        ],
+        "file_04": [
+          "pyproject dot toml"
+        ],
+        "file_05": [
+          "workspace",
+          "PipeWire"
+        ],
+        "file_06": [
+          "draft note"
+        ],
+        "file_07": [
+          "report_2026_final.csv"
+        ],
+        "dev_01": [
+          "pytest",
+          "assistant tests"
+        ],
+        "dev_02": [
+          "ruff"
+        ],
+        "dev_03": [
+          "git status"
+        ],
+        "dev_04": [
+          "git commits"
+        ],
+        "dev_05": [
+          "REI",
+          "evaluation package"
+        ],
+        "dev_06": [
+          "audit log",
+          "hash chain"
+        ],
+        "dev_07": [
+          "rei assistant doctor"
+        ],
+        "dev_08": [
+          "version two point four"
+        ],
+        "media_01": [
+          "music"
+        ],
+        "media_02": [
+          "playback"
+        ],
+        "media_03": [
+          "next track"
+        ],
+        "media_04": [
+          "ten percent"
+        ],
+        "media_05": [
+          "microphone"
+        ],
+        "media_06": [
+          "song"
+        ],
+        "sys_01": [
+          "time"
+        ],
+        "sys_02": [
+          "RAM"
+        ],
+        "sys_03": [
+          "twenty five minutes"
+        ],
+        "sys_04": [
+          "disk space",
+          "home"
+        ],
+        "sys_05": [
+          "offline mode"
+        ],
+        "sys_06": [
+          "speaking"
+        ],
+        "q_01": [
+          "Kochi"
+        ],
+        "q_02": [
+          "fifty milliseconds",
+          "seconds"
+        ],
+        "q_03": [
+          "Bengaluru",
+          "standup",
+          "ten AM"
+        ],
+        "q_04": [
+          "Rohan",
+          "deployment"
+        ],
+        "q_05": [
+          "Hyderabad"
+        ],
+        "q_06": [
+          "current command"
+        ]
+      }
+    },
+    "critical_word_error_rate": {
+      "definition": "fraction of listed critical verb+object tokens per phrase missing from normalised hypothesis",
+      "critical_words_by_phrase": {
+        "app_01": [
+          "open",
+          "Firefox"
+        ],
+        "app_02": [
+          "launch",
+          "VS Code"
+        ],
+        "app_03": [
+          "switch",
+          "terminal workspace"
+        ],
+        "app_04": [
+          "open",
+          "file manager"
+        ],
+        "app_05": [
+          "close",
+          "browser tab"
+        ],
+        "app_06": [
+          "start",
+          "Obsidian notes"
+        ],
+        "app_07": [
+          "show",
+          "open windows"
+        ],
+        "file_01": [
+          "create",
+          "note"
+        ],
+        "file_02": [
+          "read",
+          "README"
+        ],
+        "file_03": [
+          "list",
+          "Python files"
+        ],
+        "file_04": [
+          "show",
+          "contents"
+        ],
+        "file_05": [
+          "search",
+          "workspace"
+        ],
+        "file_06": [
+          "delete",
+          "draft note"
+        ],
+        "file_07": [
+          "open",
+          "report_2026_final.csv"
+        ],
+        "dev_01": [
+          "run",
+          "pytest"
+        ],
+        "dev_02": [
+          "check",
+          "ruff"
+        ],
+        "dev_03": [
+          "show",
+          "git status"
+        ],
+        "dev_04": [
+          "inspect",
+          "git commits"
+        ],
+        "dev_05": [
+          "open",
+          "REI evaluation package"
+        ],
+        "dev_06": [
+          "verify",
+          "audit log"
+        ],
+        "dev_07": [
+          "run",
+          "doctor"
+        ],
+        "dev_08": [
+          "upgrade",
+          "version two point four"
+        ],
+        "media_01": [
+          "pause",
+          "music"
+        ],
+        "media_02": [
+          "resume",
+          "playback"
+        ],
+        "media_03": [
+          "skip",
+          "track"
+        ],
+        "media_04": [
+          "lower",
+          "volume"
+        ],
+        "media_05": [
+          "mute",
+          "microphone"
+        ],
+        "media_06": [
+          "playing",
+          "song"
+        ],
+        "sys_01": [
+          "what time"
+        ],
+        "sys_02": [
+          "check",
+          "RAM"
+        ],
+        "sys_03": [
+          "set",
+          "timer"
+        ],
+        "sys_04": [
+          "check",
+          "disk space"
+        ],
+        "sys_05": [
+          "offline mode",
+          "enabled"
+        ],
+        "sys_06": [
+          "stop",
+          "speaking"
+        ],
+        "q_01": [
+          "book",
+          "cab"
+        ],
+        "q_02": [
+          "convert",
+          "milliseconds"
+        ],
+        "q_03": [
+          "schedule",
+          "reminder"
+        ],
+        "q_04": [
+          "ask",
+          "review"
+        ],
+        "q_05": [
+          "find",
+          "train"
+        ],
+        "q_06": [
+          "cancel",
+          "command"
+        ]
+      }
+    },
+    "rtf": {
+      "definition": "STT decode wall seconds divided by audio duration seconds"
+    },
+    "latency": {
+      "warm_first_result_p50_ms": "median warm first-result latency",
+      "warm_first_result_p95_ms": "95th percentile warm first-result latency",
+      "cold_load_reported_separately": true,
+      "cold_load_definition": "explicit model load plus one warmup decode, reported separately from warm first-result latency"
+    },
+    "peak_rss": {
+      "definition": "peak resident set size of the STT process, MiB"
+    }
+  },
+  "tuning_grid": {
+    "models": [
+      "base",
+      "small"
+    ],
+    "beam_sizes": [
+      1,
+      5
+    ],
+    "vocab_prompt": [
+      false,
+      true
+    ],
+    "cpu_threads": [
+      4,
+      8,
+      "auto"
+    ],
+    "fixed": {
+      "compute_type": "int8",
+      "vad_filter": false,
+      "condition_on_previous_text": false
+    },
+    "grid_size": 24,
+    "only_on": "tuning split"
+  },
+  "decision_rule": {
+    "default_winner": "base",
+    "choose_small_if_all": {
+      "small_wer_improvement_points": 3.0,
+      "small_keyword_improvement_points": 5.0,
+      "warm_p95_limit_ms": 800.0,
+      "warm_p95_utterance_max_seconds": 3.0
+    },
+    "rule": "choose base unless small improves tuning WER by >=3 absolute points OR keyword accuracy by >=5 points, AND small warm p95 STT latency on utterances <=3 s is <=800 ms",
+    "winner_evaluated_once_on_test": true,
+    "runner_up_reported_on_test_only_for_transparency": true
+  },
+  "uncertainty": {
+    "method": "bootstrap over phrases (not takes)",
+    "bootstrap_iterations": 2000,
+    "seed": 20261231,
+    "confidence": 0.95,
+    "n_test_phrases": 16,
+    "warning": "n=16 yields wide confidence intervals; interpret test results cautiously"
+  },
+  "contamination": {
+    "log_before_and_during": [
+      "load average",
+      "top CPU consumers"
+    ],
+    "other_process_cpu_limit_fraction": 0.25,
+    "mark_contaminated_if": "any other process uses >25% CPU",
+    "refuse_contaminated_runs_for_latency_decision": true
+  },
+  "change_rule": "Protocol immutable after results are produced. If a change is required, create configs/stt_benchmark_protocol.v2.json, keep v1 results, and document why."
+}

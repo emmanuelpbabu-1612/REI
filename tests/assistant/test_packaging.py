@@ -31,6 +31,18 @@ def test_existing_rei_cli_and_core_imports_unchanged() -> None:
     assert assistant.__version__
 
 
+def test_rei_imported_from_this_repository_root() -> None:
+    import rei
+    import rei.assistant
+
+    rei_path = Path(rei.__file__).resolve()
+    assistant_path = Path(rei.assistant.__file__).resolve()
+    assert rei_path.is_relative_to(ROOT), f"rei imported from outside repo: {rei_path}"
+    assert assistant_path.is_relative_to(ROOT), (
+        f"rei.assistant imported from outside repo: {assistant_path}"
+    )
+
+
 def test_import_assistant_does_not_pull_heavy_modules() -> None:
     import subprocess
     import sys
