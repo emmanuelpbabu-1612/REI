@@ -1,0 +1,35 @@
+{
+  "schema_version": "rei.tuning_protocol/1",
+  "protocol_id": "ava_dev_v1",
+  "created_utc": "2026-12-22T08:30:00+00:00",
+  "split": "development",
+  "purpose": "tuning",
+  "primary_objective": "pooled_mcc",
+  "tie_breakers": ["pooled_f1", "lower_pooled_fpr"],
+  "robustness_objective": "worst_single_video_mcc",
+  "robustness_delta_mcc": 0.03,
+  "selection_collar_s": 0.0,
+  "secondary_collars": [0.0, 0.05, 0.1, 0.25],
+  "bootstrap_resamples": 1000,
+  "bootstrap_seed": 12345,
+  "grids": {
+    "webrtc": {
+      "frame_ms": [10, 20, 30],
+      "aggressiveness": [0, 1, 2, 3],
+      "smoothing_window": [1, 5, 11],
+      "hangover_frames": [0, 5, 15]
+    },
+    "energy": {
+      "frame_ms": [20],
+      "threshold_db": [-50.0, -45.0, -40.0, -35.0, -30.0, -25.0, -20.0],
+      "smoothing_window": [1, 5, 11],
+      "hangover_frames": [0, 5, 15]
+    }
+  },
+  "grid_size": {
+    "webrtc": 108,
+    "energy": 63,
+    "total": 171
+  },
+  "note": "Pre-registered before any AVA-Speech dev sweep was executed. Objective is MCC (not F1 alone) because ~51% speech allows all-speech to score F1 ~0.675."
+}

@@ -2,8 +2,8 @@
   "schema_version": "rei.ava_subset_config/1",
   "dataset": "AVA-Speech",
   "version": "v1.0",
-  "source_base_url": null,
-  "source_base_url_note": "No mirror URL is stored in the repository. Set explicitly before downloading; do not invent URLs.",
+  "source_base_url": "https://s3.amazonaws.com/ava-dataset/trainval",
+  "source_base_url_note": "Confirmed by user for Milestone 3 acquisition (allowed host: s3.amazonaws.com; only the 8 listed videos).",
   "splits": {
     "development": [
       {

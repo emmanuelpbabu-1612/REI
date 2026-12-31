@@ -18,7 +18,7 @@ def test_evaluate_vad_ava_audio_not_extracted_message():
         check=False,
     )
     assert proc.returncode == 1
-    assert "has not been extracted" in proc.stderr
+    assert "ava_prepare.py extract" in proc.stderr or "missing in data/processed/ava_speech" in proc.stderr
 
 
 @pytest.mark.realdata

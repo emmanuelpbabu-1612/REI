@@ -4,9 +4,12 @@ Exit codes:
   0  Success
   1  Runtime failure or strict-mode abort
   2  Usage error
-  3  Dataset validation failed (unexpected issue or missing known issue)
+  3  Dataset validation or lock mismatch
   4  Held-out protection violation
   5  Manifest drift detected
+  6  Alignment audit failed
+  7  Budget or disk preflight refused
+  8  Network policy violation
 """
 
 from __future__ import annotations
@@ -16,6 +19,17 @@ import json
 import sys
 from pathlib import Path
 
+from rei.evaluation.alignment import run_lag_scan
+from rei.evaluation.analysis import export_error_runs, interval_length_stratification
+from rei.evaluation.baselines import compute_sanity_baselines
+from rei.evaluation.cache import (
+    DEFAULT_CACHE_DIR,
+    clear_cache,
+    make_cached_infer,
+    make_parallel_precomputed_infer,
+)
+from rei.evaluation.datasets.ava_acquire import LockMismatchError
+from rei.evaluation.datasets.ava_adapter import AVAAdapter
 from rei.evaluation.datasets.ava_manifest import (
     DEFAULT_FILE_NAMES_TXT,
     DEFAULT_LABELS_CSV,
@@ -30,7 +44,7 @@ from rei.evaluation.datasets.ava_manifest import (
 from rei.evaluation.datasets.ava_speech import check_known_issues, parse_ava_speech
 from rei.evaluation.datasets.fsdd import FSDDAdapter
 from rei.evaluation.diagnostics import EvaluationError
-from rei.evaluation.evaluator import EngineSpec, Evaluator
+from rei.evaluation.evaluator import EngineSpec, Evaluator, default_infer
 from rei.evaluation.guard import HeldOutAccessError
 from rei.evaluation.metrics import add_counts, calculate_metrics
 from rei.evaluation.reporting import (
@@ -40,6 +54,7 @@ from rei.evaluation.reporting import (
     write_csv,
     write_report_atomic,
 )
+from rei.evaluation.tuning import load_tuning_protocol
 
 # Re-exported for backward compatibility with existing scripts and tests.
 __all__ = ["add_counts", "calculate_metrics", "main"]
@@ -50,6 +65,9 @@ EXIT_USAGE = 2
 EXIT_VALIDATION = 3
 EXIT_HELDOUT = 4
 EXIT_MANIFEST_DRIFT = 5
+EXIT_ALIGNMENT_FAILED = 6
+EXIT_BUDGET = 7
+EXIT_NETWORK_POLICY = 8
 
 
 def _legacy_metrics_dict(m: dict) -> dict:
@@ -163,10 +181,12 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Evaluate REI VAD engines against labelled audio. "
             "Exit codes: 0=ok, 1=runtime/strict error, 2=usage, "
-            "3=validation failure, 4=held-out guard, 5=manifest drift."
+            "3=validation/lock failure, 4=held-out guard, 5=manifest drift, "
+            "6=alignment failed, 7=budget/disk refused, 8=network policy."
         )
     )
     parser.add_argument("--dataset", choices=["fsdd", "ava"], default="fsdd")
+    parser.add_argument("--split", choices=["development", "held_out"], default="development")
     parser.add_argument("--audio-dir", type=Path, default=Path("data/processed/fsdd_eval"))
     parser.add_argument("--labels-dir", type=Path, default=Path("data/labels/fsdd_eval"))
     parser.add_argument(
@@ -178,16 +198,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--threshold-db", type=float, default=-40.0)
     parser.add_argument("--aggressiveness", type=int, choices=[0, 1, 2, 3], default=2)
     parser.add_argument("--frame-ms", type=int, choices=[10, 20, 30], default=20)
+    parser.add_argument("--smoothing-window", type=int, default=1)
+    parser.add_argument("--hangover-frames", type=int, default=0)
     parser.add_argument("--json-output", type=Path)
     parser.add_argument("--report-json", type=Path)
     parser.add_argument("--csv", type=Path)
     parser.add_argument("--purpose", choices=["tuning", "final"], default="tuning")
     parser.add_argument("--final", action="store_true")
     parser.add_argument("--config-id", type=str, default=None)
+    parser.add_argument("--protocol", type=Path, default=None)
     parser.add_argument("--collar", type=float, nargs="+", default=[0.0])
     parser.add_argument("--segment-metrics", action="store_true")
     parser.add_argument("--error-position", action="store_true")
     parser.add_argument("--bootstrap", type=int, default=None)
+    parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument("--clear-cache", action="store_true")
+    parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
+    parser.add_argument("--error-analysis", action="store_true")
+    parser.add_argument("--no-verify", action="store_true")
+    parser.add_argument("--baselines", action="store_true")
+    parser.add_argument("--lag-scan", action="store_true")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
 
@@ -200,7 +231,153 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ava-labels-csv", type=Path, default=DEFAULT_LABELS_CSV)
     parser.add_argument("--ava-file-names", type=Path, default=DEFAULT_FILE_NAMES_TXT)
     parser.add_argument("--ava-subset-config", type=Path, default=DEFAULT_SUBSET_CONFIG_PATH)
+    parser.add_argument("--ava-audio-dir", type=Path, default=Path("data/processed/ava_speech"))
     return parser
+
+
+def _run_ava(args: argparse.Namespace) -> int:
+    purpose = "final" if args.final else args.purpose
+    if args.split == "held_out" and (purpose != "final" or not args.config_id or len(args.engines) != 1):
+        print(
+            "Held-out protection error: --split held_out requires --final, "
+            "--config-id <hash>, and exactly one engine.",
+            file=sys.stderr,
+        )
+        return EXIT_HELDOUT
+
+    if args.clear_cache:
+        clear_cache(args.cache_dir)
+
+    adapter = AVAAdapter(
+        audio_dir=args.ava_audio_dir,
+        labels_csv=args.ava_labels_csv,
+        file_names_txt=args.ava_file_names,
+        subset_config_path=args.ava_subset_config,
+        verify=not args.no_verify,
+    )
+    try:
+        items = list(adapter.items(split=args.split))
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        return EXIT_RUNTIME
+    except LockMismatchError as exc:
+        print(f"Lock verification error: {exc}", file=sys.stderr)
+        return EXIT_VALIDATION
+
+    specs = [
+        EngineSpec(
+            engine=engine,
+            frame_ms=args.frame_ms,
+            threshold_db=args.threshold_db if engine == "energy" else None,
+            aggressiveness=args.aggressiveness if engine == "webrtc" else None,
+            smoothing_window=args.smoothing_window,
+            hangover_frames=args.hangover_frames,
+        )
+        for engine in args.engines
+    ]
+
+    protocol_sha = None
+    if args.protocol is not None:
+        _, protocol_sha = load_tuning_protocol(args.protocol)
+
+    cache_dir = None if args.no_cache else args.cache_dir
+    if args.jobs > 1:
+        infer_fn = make_parallel_precomputed_infer(
+            [item.audio_path for item in items if item.audio_path is not None],
+            specs,
+            jobs=args.jobs,
+            cache_dir=cache_dir,
+        )
+    elif cache_dir is not None:
+        infer_fn = make_cached_infer(cache_dir=cache_dir)
+    else:
+        infer_fn = default_infer
+
+    evaluator = Evaluator(strict=args.strict, infer=infer_fn, keep_masks=args.error_analysis)
+    try:
+        run = evaluator.run(
+            items,
+            specs,
+            purpose=purpose,
+            collars=args.collar,
+            segment_metrics=args.segment_metrics,
+            error_position=args.error_position,
+            bootstrap=args.bootstrap,
+            config_id=args.config_id,
+            argv=sys.argv,
+        )
+    except HeldOutAccessError as exc:
+        print(f"Held-out protection error: {exc}", file=sys.stderr)
+        return EXIT_HELDOUT
+    except EvaluationError as exc:
+        print(f"Evaluation aborted (strict mode): {exc}", file=sys.stderr)
+        return EXIT_RUNTIME
+
+    report = build_report(run)
+    report["provenance"]["audio_verified"] = not args.no_verify
+    if protocol_sha is not None:
+        report["provenance"]["protocol_sha256"] = protocol_sha
+
+    if args.baselines:
+        report["sanity_baselines"] = compute_sanity_baselines(items, frame_ms=args.frame_ms)
+
+    if args.lag_scan:
+        if args.split == "held_out":
+            print("Held-out protection error: lag scan is forbidden on held-out split.", file=sys.stderr)
+            return EXIT_HELDOUT
+        ref_spec = specs[0]
+        preds_by_file = {
+            item.file_id: infer_fn(item.audio_path, ref_spec).predictions
+            for item in items
+            if item.audio_path is not None
+        }
+        lag_res = run_lag_scan(items, preds_by_file, frame_ms=args.frame_ms)
+        report["alignment_audit"] = lag_res
+        print(
+            f"Alignment lag scan ({ref_spec.engine} {ref_spec.label}): "
+            f"verdict={lag_res['verdict']} best_lag={lag_res['pooled_best_lag_s']:+.3f}s "
+            f"zero_f1={lag_res['pooled_zero_lag_f1']:.4f} "
+            f"best_f1={lag_res['pooled_best_f1']:.4f} "
+            f"gain={lag_res['pooled_f1_gain']:+.4f}"
+        )
+        if lag_res["verdict"] != "confirmed":
+            if args.report_json:
+                write_report_atomic(args.report_json, report, overwrite=args.overwrite)
+            return EXIT_ALIGNMENT_FAILED
+
+    if args.error_analysis:
+        out_dir = Path("data/local/error_analysis")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for spec in specs:
+            preds_by_file = {
+                item.file_id: infer_fn(item.audio_path, spec).predictions
+                for item in items
+                if item.audio_path is not None
+            }
+            strat = interval_length_stratification(items, preds_by_file, frame_ms=args.frame_ms)
+            report.setdefault("interval_length_stratification", {})[spec.config_hash] = strat
+            export_error_runs(
+                items,
+                preds_by_file,
+                config_hash=spec.config_hash,
+                out_csv=out_dir / f"errors_{args.split}_{spec.engine}_{spec.short_hash}.csv",
+                frame_ms=args.frame_ms,
+                clips_dir=out_dir / "clips",
+            )
+
+    print(format_terminal_report(report))
+    try:
+        if args.report_json:
+            write_report_atomic(args.report_json, report, overwrite=args.overwrite)
+            print(f"\nSaved canonical report to {args.report_json}")
+        if args.csv:
+            write_csv(args.csv, report, overwrite=args.overwrite)
+            print(f"Saved CSV report to {args.csv}")
+    except ReportExistsError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_RUNTIME
+
+    return EXIT_OK
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -217,12 +394,7 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_list_splits_ava(args)
 
     if args.dataset == "ava":
-        print(
-            "AVA-Speech audio has not been extracted yet. "
-            "Expected extracted mono 16 kHz WAV files in data/processed/ava_speech/.",
-            file=sys.stderr,
-        )
-        return EXIT_RUNTIME
+        return _run_ava(args)
 
     adapter = FSDDAdapter(audio_dir=args.audio_dir, labels_dir=args.labels_dir)
     if not adapter.label_files():
@@ -238,6 +410,8 @@ def main(argv: list[str] | None = None) -> int:
             frame_ms=args.frame_ms,
             threshold_db=args.threshold_db if engine == "energy" else None,
             aggressiveness=args.aggressiveness if engine == "webrtc" else None,
+            smoothing_window=args.smoothing_window,
+            hangover_frames=args.hangover_frames,
         )
         for engine in args.engines
     ]
@@ -263,7 +437,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Evaluation aborted (strict mode): {exc}", file=sys.stderr)
         return EXIT_RUNTIME
 
-    # Format legacy stdout & JSON output identically to Milestone 1 baseline.
+    # Format legacy stdout & JSON output identically to Milestone 1/2 baseline.
     primary_collar = f"{float(args.collar[0]):.6g}"
     results: dict[str, dict] = {}
     spec_by_engine = {spec.engine: spec for spec in specs}

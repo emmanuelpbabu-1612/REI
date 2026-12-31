@@ -135,3 +135,98 @@ def block_bootstrap_ci(
             "within-video variance only, not between-video variance."
         ),
     }
+
+
+def _metric_vector(totals: np.ndarray, metric: str) -> np.ndarray:
+    tp = totals[:, 0].astype(np.float64)
+    fp = totals[:, 1].astype(np.float64)
+    fn = totals[:, 2].astype(np.float64)
+    tn = totals[:, 3].astype(np.float64)
+
+    if metric == "recall":
+        den = tp + fn
+        return np.where(den > 0, tp / np.where(den > 0, den, 1.0), np.nan)
+    if metric == "fpr":
+        den = fp + tn
+        return np.where(den > 0, fp / np.where(den > 0, den, 1.0), np.nan)
+    if metric == "precision":
+        den = tp + fp
+        return np.where(den > 0, tp / np.where(den > 0, den, 1.0), np.nan)
+    if metric == "f1":
+        den = 2.0 * tp + fp + fn
+        return np.where(den > 0, 2.0 * tp / np.where(den > 0, den, 1.0), np.nan)
+    if metric == "mcc":
+        m1, m2, m3, m4 = tp + fp, tp + fn, tn + fp, tn + fn
+        den = np.sqrt(m1 * m2 * m3 * m4)
+        return np.where(den > 0, (tp * tn - fp * fn) / np.where(den > 0, den, 1.0), np.nan)
+    raise ValueError(f"Unsupported metric {metric!r} for paired bootstrap.")
+
+
+def paired_block_bootstrap_diff(
+    blocks_a: Sequence[ConfusionCounts | tuple[int, int, int, int]],
+    blocks_b: Sequence[ConfusionCounts | tuple[int, int, int, int]],
+    *,
+    metric: str = "mcc",
+    n_resamples: int = 1000,
+    seed: int = DEFAULT_SEED,
+    ci: float = 0.95,
+) -> dict[str, Any]:
+    """Compute paired block-bootstrap CI for ``metric(A) - metric(B)`` on shared blocks."""
+    if len(blocks_a) != len(blocks_b):
+        raise ValueError(
+            f"Shared block count mismatch: blocks_a={len(blocks_a)}, blocks_b={len(blocks_b)}."
+        )
+    n_blocks = len(blocks_a)
+    if n_blocks == 0:
+        return {
+            "metric": metric,
+            "diff_point": None,
+            "low": None,
+            "high": None,
+            "n_blocks": 0,
+            "n_resamples": n_resamples,
+            "seed": seed,
+            "ci_method": "paired_block_bootstrap_10s_within_files",
+            "note": (
+                "Captures within-video variance only; four videos cannot "
+                "support between-video generalization claims."
+            ),
+        }
+
+    arr_a = np.asarray(
+        [(c.tp, c.fp, c.fn, c.tn) if isinstance(c, ConfusionCounts) else c for c in blocks_a],
+        dtype=np.int64,
+    )
+    arr_b = np.asarray(
+        [(c.tp, c.fp, c.fn, c.tn) if isinstance(c, ConfusionCounts) else c for c in blocks_b],
+        dtype=np.int64,
+    )
+
+    point_a = _metric_vector(arr_a.sum(axis=0, keepdims=True), metric)[0]
+    point_b = _metric_vector(arr_b.sum(axis=0, keepdims=True), metric)[0]
+    point_diff = (
+        None if (np.isnan(point_a) or np.isnan(point_b)) else float(point_a - point_b)
+    )
+
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n_blocks, size=(n_resamples, n_blocks))
+    vals_a = _metric_vector(arr_a[idx].sum(axis=1), metric)
+    vals_b = _metric_vector(arr_b[idx].sum(axis=1), metric)
+    diffs = vals_a - vals_b
+    defined = diffs[~np.isnan(diffs)]
+    alpha = (1.0 - ci) / 2.0
+    return {
+        "metric": metric,
+        "diff_point": point_diff,
+        "low": float(np.percentile(defined, alpha * 100.0)) if defined.size else None,
+        "high": float(np.percentile(defined, (1.0 - alpha) * 100.0)) if defined.size else None,
+        "n_defined": int(defined.size),
+        "n_blocks": n_blocks,
+        "n_resamples": n_resamples,
+        "seed": seed,
+        "ci_method": "paired_block_bootstrap_10s_within_files",
+        "note": (
+            "Captures within-video variance only; four videos cannot "
+            "support between-video generalization claims."
+        ),
+    }
